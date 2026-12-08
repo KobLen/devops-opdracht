@@ -69,6 +69,7 @@ services:
       DB_NAME: ${POSTGRES_DB:-devops_app}
       DB_USER: ${POSTGRES_USER:-devops_user}
       DB_PASS: ${POSTGRES_PASSWORD:-devops_pass}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-devops_pass}
     depends_on:
       app-db:
         condition: service_healthy

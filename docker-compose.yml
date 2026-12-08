@@ -1,119 +1,109 @@
-networks:
-  proxy:
-    driver: bridge
-  internal:
-    driver: bridge
-    internal: true
-
-volumes:
-  db_data:
-  vikunja_files:
-  kuma_data:
-  portainer_data:
-
 services:
   traefik:
     image: traefik:v3.6
     container_name: traefik
     restart: unless-stopped
     command:
+      - "--api.dashboard=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--entrypoints.web.address=:80"
+      - "--providers.docker.network=devops-project_proxy"
+      - "--entrypoints.web.address=:8080"
     ports:
-      - "127.0.0.1:8080:80"
+      - "8080:8080"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks:
-      - proxy
-
-  landing-page:
-    image: nginx:alpine
-    container_name: landing-page
-    restart: unless-stopped
-    volumes:
-      - ./landing:/usr/share/nginx/html:ro
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./htpasswd:/etc/traefik/htpasswd:ro"
     networks:
       - proxy
     labels:
       - "traefik.enable=true"
+      - "traefik.docker.network=devops-project_proxy"
+      - "traefik.http.routers.traefik-dash.rule=PathPrefix(`/traefik`)"
+      - "traefik.http.routers.traefik-dash.service=api@internal"
+      - "traefik.http.routers.traefik-dash.priority=20"
+      - "traefik.http.middlewares.traefik-strip.stripprefix.prefixes=/traefik"
+      - "traefik.http.routers.traefik-dash.middlewares=admin-auth,traefik-strip"
+      - "traefik.http.middlewares.admin-auth.basicauth.usersfile=/etc/traefik/htpasswd"
+
+  landing:
+    image: nginx:alpine
+    container_name: landing-page
+    restart: unless-stopped
+    volumes:
+      - "./landing:/usr/share/nginx/html:ro"
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=devops-project_proxy"
       - "traefik.http.routers.landing.rule=PathPrefix(`/`)"
       - "traefik.http.routers.landing.priority=1"
-      - "traefik.http.routers.landing.service=landing"
       - "traefik.http.services.landing.loadbalancer.server.port=80"
-      - "traefik.http.middlewares.admin-auth.basicauth.users=${BASIC_AUTH_USERS}"
 
   app-db:
     image: postgres:16-alpine
     container_name: app-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_DB: ${POSTGRES_DB:-devops_app}
+      POSTGRES_USER: ${POSTGRES_USER:-devops_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devops_pass}
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - "pg_data:/var/lib/postgresql/data"
     networks:
-      - internal
+      - backend
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-devops_user} -d ${POSTGRES_DB:-devops_app}"]
+      interval: 5s
       timeout: 5s
-      retries: 5
-
-  vikunja:
-    image: vikunja/vikunja:latest
-    container_name: vikunja-app
-    restart: unless-stopped
-    depends_on:
-      app-db:
-        condition: service_healthy
-    environment:
-      VIKUNJA_SERVICE_PUBLICURL: https://${DOMAIN}/app/
-      VIKUNJA_DATABASE_HOST: app-db
-      VIKUNJA_DATABASE_TYPE: postgres
-      VIKUNJA_DATABASE_USER: ${POSTGRES_USER}
-      VIKUNJA_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
-      VIKUNJA_DATABASE_DATABASE: ${POSTGRES_DB}
-    volumes:
-      - vikunja_files:/app/vikunja/files
-    networks:
-      - proxy
-      - internal
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.vikunja.rule=PathPrefix(`/app`)"
-      - "traefik.http.middlewares.vikunja-strip.stripprefix.prefixes=/app"
-      - "traefik.http.routers.vikunja.middlewares=vikunja-strip"
-      - "traefik.http.services.vikunja.loadbalancer.server.port=3456"
+      retries: 10
 
   custom-api:
-    build: ./custom-api
+    build: ./api
     container_name: custom-api
     restart: unless-stopped
     environment:
-      APP_VERSION: "1.0.0"
+      DB_HOST: app-db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-devops_app}
+      DB_USER: ${POSTGRES_USER:-devops_user}
+      DB_PASS: ${POSTGRES_PASSWORD:-devops_pass}
+    depends_on:
+      app-db:
+        condition: service_healthy
     networks:
       - proxy
+      - backend
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.customapi.rule=PathPrefix(`/api`)"
-      - "traefik.http.services.customapi.loadbalancer.server.port=5000"
+      - "traefik.docker.network=devops-project_proxy"
+      - "traefik.http.routers.api.rule=PathPrefix(`/api`)"
+      - "traefik.http.routers.api.priority=20"
+      - "traefik.http.middlewares.api-strip.stripprefix.prefixes=/api"
+      - "traefik.http.routers.api.middlewares=api-strip"
+      - "traefik.http.services.api.loadbalancer.server.port=5000"
 
   uptime-kuma:
     image: louislam/uptime-kuma:1
     container_name: uptime-kuma
     restart: unless-stopped
     volumes:
-      - kuma_data:/app/data
+      - "kuma_data:/app/data"
     networks:
       - proxy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.kuma.rule=PathPrefix(`/status`)"
-      - "traefik.http.middlewares.kuma-strip.stripprefix.prefixes=/status"
+      - "traefik.docker.network=devops-project_proxy"
+      - "traefik.http.routers.kuma.rule=PathPrefix(`/kuma`)"
+      - "traefik.http.routers.kuma.priority=20"
+      - "traefik.http.middlewares.kuma-strip.stripprefix.prefixes=/kuma"
       - "traefik.http.routers.kuma.middlewares=admin-auth,kuma-strip"
       - "traefik.http.services.kuma.loadbalancer.server.port=3001"
+      - "traefik.http.routers.kuma-extra.rule=PathPrefix(`/dashboard`) || PathPrefix(`/assets`) || PathPrefix(`/socket.io`)"
+      - "traefik.http.routers.kuma-extra.priority=25"
+      - "traefik.http.routers.kuma-extra.middlewares=admin-auth"
+      - "traefik.http.routers.kuma-extra.service=kuma"
 
   dozzle:
     image: amir20/dozzle:latest
@@ -122,12 +112,14 @@ services:
     environment:
       DOZZLE_BASE: /logs
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
     networks:
       - proxy
     labels:
       - "traefik.enable=true"
+      - "traefik.docker.network=devops-project_proxy"
       - "traefik.http.routers.dozzle.rule=PathPrefix(`/logs`)"
+      - "traefik.http.routers.dozzle.priority=20"
       - "traefik.http.routers.dozzle.middlewares=admin-auth"
       - "traefik.http.services.dozzle.loadbalancer.server.port=8080"
 
@@ -136,32 +128,52 @@ services:
     container_name: portainer
     restart: unless-stopped
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - portainer_data:/data
+      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "portainer_data:/data"
     networks:
       - proxy
     labels:
       - "traefik.enable=true"
+      - "traefik.docker.network=devops-project_proxy"
       - "traefik.http.routers.portainer.rule=PathPrefix(`/admin`)"
+      - "traefik.http.routers.portainer.priority=20"
       - "traefik.http.middlewares.portainer-strip.stripprefix.prefixes=/admin"
       - "traefik.http.routers.portainer.middlewares=admin-auth,portainer-strip"
       - "traefik.http.services.portainer.loadbalancer.server.port=9000"
 
   db-backup:
-    image: prodrigestivill/postgres-backup-local:16
+    image: postgres:16-alpine
     container_name: db-backup
     restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-devops_app}
+      POSTGRES_USER: ${POSTGRES_USER:-devops_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devops_pass}
+    volumes:
+      - "./backups:/backups"
     depends_on:
       app-db:
         condition: service_healthy
-    environment:
-      POSTGRES_HOST: app-db
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      SCHEDULE: "@daily"
-      BACKUP_KEEP_DAYS: 7
-    volumes:
-      - ./backups:/backups
     networks:
-      - internal
+      - backend
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mkdir -p /backups/daily /backups/weekly /backups/monthly
+        while true; do
+          TS=$$(date +%Y%m%d_%H%M%S)
+          PGPASSWORD="$$POSTGRES_PASSWORD" pg_dump -h app-db -U "$$POSTGRES_USER" "$$POSTGRES_DB" > "/backups/daily/backup_$$TS.sql"
+          sleep 86400
+        done
+
+networks:
+  proxy:
+    external: true
+    name: devops-project_proxy
+  backend:
+    driver: bridge
+
+volumes:
+  pg_data:
+  kuma_data:
+  portainer_data:

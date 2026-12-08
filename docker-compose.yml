@@ -60,7 +60,7 @@ services:
       retries: 10
 
   custom-api:
-    build: ./api
+    build: ./custom-api
     container_name: custom-api
     restart: unless-stopped
     environment:

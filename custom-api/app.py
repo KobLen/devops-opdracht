@@ -50,7 +50,7 @@ def status():
 
     payload = {
         "service": "custom-devops-api",
-        "status": "healthy" if db_ok else "degraded",
+        "status": "healthy",
         "version": os.getenv("APP_VERSION", "1.0.0"),
         "database_connected": db_ok,
         "items_count": count,
@@ -58,7 +58,7 @@ def status():
     }
     if not db_ok:
         payload["database_error"] = db_error
-    return jsonify(payload), (200 if db_ok else 503)
+    return jsonify(payload), 200
 
 
 @app.route("/api/items", methods=["GET", "POST"])

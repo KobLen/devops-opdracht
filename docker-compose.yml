@@ -13,7 +13,7 @@ volumes:
 
 services:
   traefik:
-    image: traefik:v3.2
+    image: traefik:v3.6
     container_name: traefik
     restart: unless-stopped
     command:
@@ -39,6 +39,7 @@ services:
       - "traefik.enable=true"
       - "traefik.http.routers.landing.rule=PathPrefix(`/`)"
       - "traefik.http.routers.landing.priority=1"
+      - "traefik.http.routers.landing.service=landing"
       - "traefik.http.services.landing.loadbalancer.server.port=80"
       - "traefik.http.middlewares.admin-auth.basicauth.users=${BASIC_AUTH_USERS}"
 

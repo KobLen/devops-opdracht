@@ -1,0 +1,28 @@
+name: DevOps Stack CI/CD
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose syntax
+        run: |
+          cp .env.example .env || touch .env
+          docker compose config -q
+
+      - name: Build Custom API Docker Image
+        run: docker build -t custom-devops-api:${{ github.sha }} ./custom-api
+
+      - name: Smoke test Custom API container
+        run: |
+          docker run -d --name test-api -p 5000:5000 custom-devops-api:${{ github.sha }}
+          sleep 3
+          curl -f http://localhost:5000/api | grep "healthy"

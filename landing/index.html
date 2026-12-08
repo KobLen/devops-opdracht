@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <title>DevOps Self-Hosted Environment</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 4rem auto; padding: 0 1rem; background: #0f172a; color: #f8fafc; }
+    a { color: #38bdf8; text-decoration: none; font-weight: 600; }
+    li { margin: 0.75rem 0; background: #1e293b; padding: 1rem; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Self-Hosted DevOps Stack</h1>
+  <p>Publiek bereikbaar via HTTPS (Tailscale Funnel) + Traefik Reverse Proxy.</p>
+  <ul>
+    <li><a href="/app/">Hoofdapplicatie (Vikunja Task Manager + PostgreSQL)</a></li>
+    <li><a href="/api/">Custom Microservice API (Eigen Dockerfile + CI/CD)</a></li>
+    <li><a href="/status/">Uptime Kuma Monitoring</a> <em>(Auth vereist)</em></li>
+    <li><a href="/logs/">Dozzle Container Logs</a> <em>(Auth vereist)</em></li>
+    <li><a href="/admin/">Portainer Beheer</a> <em>(Auth vereist)</em></li>
+  </ul>
+</body>
+</html>

@@ -61,6 +61,7 @@ def status():
     return jsonify(payload), 200
 
 
+@app.route("/items", methods=["GET", "POST"])
 @app.route("/api/items", methods=["GET", "POST"])
 def items():
     init_db()

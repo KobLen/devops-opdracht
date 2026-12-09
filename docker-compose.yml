@@ -1,6 +1,6 @@
 services:
   traefik:
-    image: traefik:v3.6
+    image: traefik:v3.6.25
     container_name: traefik
     restart: unless-stopped
     command:
@@ -27,7 +27,7 @@ services:
       - "traefik.http.middlewares.admin-auth.basicauth.usersfile=/etc/traefik/htpasswd"
 
   landing:
-    image: nginx:alpine
+    image: nginx:1.31.10-alpine
     container_name: landing-page
     restart: unless-stopped
     volumes:
@@ -42,7 +42,7 @@ services:
       - "traefik.http.services.landing.loadbalancer.server.port=80"
 
   app-db:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: app-db
     restart: unless-stopped
     environment:
@@ -54,7 +54,7 @@ services:
     networks:
       - backend
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-devops_user} -d ${POSTGRES_DB:-devops_app}"]
+      test: ["CMD-SHELL", "pg_isready -h localhost -U ${POSTGRES_USER:-devops_user} -d ${POSTGRES_DB:-devops_app}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -86,7 +86,7 @@ services:
       - "traefik.http.services.api.loadbalancer.server.port=5000"
 
   uptime-kuma:
-    image: louislam/uptime-kuma:1
+    image: louislam/uptime-kuma:1.23.17
     container_name: uptime-kuma
     restart: unless-stopped
     volumes:
@@ -107,7 +107,7 @@ services:
       - "traefik.http.routers.kuma-extra.service=kuma"
 
   dozzle:
-    image: amir20/dozzle:latest
+    image: amir20/dozzle:v11.6.1
     container_name: dozzle
     restart: unless-stopped
     environment:
@@ -125,7 +125,7 @@ services:
       - "traefik.http.services.dozzle.loadbalancer.server.port=8080"
 
   portainer:
-    image: portainer/portainer-ce:latest
+    image: portainer/portainer-ce:2.45.4
     container_name: portainer
     restart: unless-stopped
     volumes:
@@ -143,7 +143,7 @@ services:
       - "traefik.http.services.portainer.loadbalancer.server.port=9000"
 
   db-backup:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: db-backup
     restart: unless-stopped
     environment:
@@ -162,15 +162,34 @@ services:
       - |
         mkdir -p /backups/daily /backups/weekly /backups/monthly
         while true; do
+          until pg_isready -h app-db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" >/dev/null 2>&1; do
+            sleep 2
+          done
           TS=$$(date +%Y%m%d_%H%M%S)
-          PGPASSWORD="$$POSTGRES_PASSWORD" pg_dump -h app-db -U "$$POSTGRES_USER" "$$POSTGRES_DB" > "/backups/daily/backup_$$TS.sql"
-          sleep 86400
+          WEEK=$$(date +%Y_W%V)
+          MONTH=$$(date +%Y_%m)
+          TMP_FILE="/backups/daily/.backup_$$TS.tmp"
+          OUT_FILE="/backups/daily/backup_$$TS.sql"
+          if PGPASSWORD="$$POSTGRES_PASSWORD" pg_dump --clean --if-exists -h app-db -U "$$POSTGRES_USER" "$$POSTGRES_DB" > "$$TMP_FILE" && [ -s "$$TMP_FILE" ]; then
+            mv "$$TMP_FILE" "$$OUT_FILE"
+            cp "$$OUT_FILE" "/backups/weekly/weekly_$$WEEK.sql"
+            cp "$$OUT_FILE" "/backups/monthly/monthly_$$MONTH.sql"
+            find /backups/daily -name "*.sql" -mtime +7 -delete
+            find /backups/weekly -name "*.sql" -mtime +28 -delete
+            find /backups/monthly -name "*.sql" -mtime +180 -delete
+            echo "[$$TS] Backup geslaagd: $$OUT_FILE"
+            sleep 86400
+          else
+            rm -f "$$TMP_FILE"
+            echo "[$$TS] Backup mislukt, nieuwe poging over 10s..."
+            sleep 10
+          fi
         done
 
 networks:
   proxy:
-    external: true
     name: devops-project_proxy
+    driver: bridge
   backend:
     driver: bridge
 

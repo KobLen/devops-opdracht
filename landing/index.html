@@ -1,22 +1,59 @@
 <!DOCTYPE html>
-<html lang="nl">
-<head>
-  <meta charset="UTF-8">
-  <title>DevOps Self-Hosted Environment</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 4rem auto; padding: 0 1rem; background: #0f172a; color: #f8fafc; }
-    a { color: #38bdf8; text-decoration: none; font-weight: 600; }
-    li { margin: 0.75rem 0; background: #1e293b; padding: 1rem; border-radius: 8px; }
-  </style>
-</head>
-<body>
-  <h1>Self-Hosted DevOps Stack</h1>
-  <p>Publiek bereikbaar via HTTPS (Tailscale Funnel) + Traefik Reverse Proxy.</p>
-  <ul>
-    <li><a href="/api/">Custom Microservice API (Eigen Dockerfile + CI/CD)</a></li>
-    <li><a href="/kuma/">Uptime Kuma Monitoring</a> <em>(Auth vereist)</em></li>
-    <li><a href="/logs/">Dozzle Container Logs</a> <em>(Auth vereist)</em></li>
-    <li><a href="/admin/">Portainer Beheer</a> <em>(Auth vereist)</em></li>
-  </ul>
-</body>
-</html>
+<html lang="nl"><head><meta charset="UTF-8"><title>DevOps Setup</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#0f172a;color:#f1f5f9;line-height:1.6}
+header{background:#111c33;border-bottom:1px solid #334155;padding:1.5rem 1rem}
+.c{max-width:960px;margin:0 auto;padding:0 1rem}h2{margin-top:2rem;border-bottom:2px solid #38bdf8}
+h3{margin:0;color:#38bdf8}h4{margin:.6rem 0 .2rem;font-size:.82rem;text-transform:uppercase;color:#fbbf24}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.8rem;margin-top:1rem}
+.k{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:.85rem;text-decoration:none;color:inherit}
+.p{font-family:monospace;font-size:.82rem;color:#34d399}.b{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:1rem;margin:.9rem 0}
+code,pre{background:#0b1120;color:#7dd3fc;padding:.15rem .35rem;border-radius:4px;font-family:monospace}pre{padding:.8rem;overflow-x:auto}
+</style></head><body>
+<header><div class="c"><h1>Self-Hosted DevOps Infrastructuur</h1>
+<p>8 Docker-containers op Ubuntu Server 24.04 LTS achter Tailscale Funnel (HTTPS) en Traefik Basic Auth.</p>
+<div class="g">
+<a class="k" href="/api/"><strong>Custom API</strong><div class="p">/api &amp; /api/items</div></a>
+<a class="k" href="/kuma/"><strong>Uptime Kuma</strong><div class="p">/kuma/</div></a>
+<a class="k" href="/logs/"><strong>Dozzle Logs</strong><div class="p">/logs/</div></a>
+<a class="k" href="/admin/"><strong>Portainer</strong><div class="p">/admin/</div></a>
+<a class="k" href="/traefik/"><strong>Traefik</strong><div class="p">/traefik/</div></a>
+</div></div></header><main class="c"><h2>Diensten</h2>
+<div class="b"><h3>1. Traefik (<code>traefik</code>)</h3>
+<h4>Algemeen doel</h4><p>Reverse proxy die verkeer op padbasis routeert en Basic Auth afdwingt.</p>
+<h4>Motivatie</h4><p>Automatische service-discovery via Docker-labels en centrale authenticatie.</p>
+<h4>Technische opmerkingen</h4><p>Poort <code>8080</code> achter Tailscale Funnel; Docker-socket <code>:ro</code>; auth via <code>./htpasswd</code>.</p></div>
+<div class="b"><h3>2. Statische Documentatie (<code>landing-page</code>)</h3>
+<h4>Algemeen doel</h4><p>Nginx-webserver op <code>/</code> voor startportaal en documentatie.</p>
+<h4>Motivatie</h4><p>Directe navigatie en setup-uitleg met minimaal geheugengebruik.</p>
+<h4>Technische opmerkingen</h4><p>Mount <code>./landing</code> read-only in het <code>proxy</code>-netwerk.</p></div>
+<div class="b"><h3>3. Custom REST API (<code>custom-api</code>)</h3>
+<h4>Algemeen doel</h4><p>Zelfgeschreven Python/Flask API op <code>/api</code> en <code>/api/items</code> (GET/POST).</p>
+<h4>Motivatie</h4><p>Eigen microservice met echte database-persistentie en CI/CD smoke tests.</p>
+<h4>Technische opmerkingen</h4><p>Verbindt <code>proxy</code> en <code>backend</code> netwerken; wacht op <code>app-db</code> healthcheck.</p></div>
+<div class="b"><h3>4. PostgreSQL Database (<code>app-db</code>)</h3>
+<h4>Algemeen doel</h4><p>Relationele PostgreSQL 16 database voor persistente opslag.</p>
+<h4>Motivatie</h4><p>Betrouwbare SQL-opslag met snelle <code>pg_dump</code>/<code>psql</code> backups.</p>
+<h4>Technische opmerkingen</h4><p>Niet publiek bereikbaar: enkel op intern <code>backend</code>-netwerk met volume <code>pg_data</code>.</p></div>
+<div class="b"><h3>5. Uptime Kuma (<code>uptime-kuma</code>)</h3>
+<h4>Algemeen doel</h4><p>Monitoringdashboard op <code>/kuma/</code> voor beschikbaarheid en responstijden.</p>
+<h4>Motivatie</h4><p>Detecteert uitval direct zonder zware monitoring-overhead.</p>
+<h4>Technische opmerkingen</h4><p>Routeert <code>/kuma</code>, <code>/dashboard</code>, <code>/assets</code> en <code>/socket.io</code>; volume <code>kuma_data</code>.</p></div>
+<div class="b"><h3>6. Dozzle (<code>dozzle</code>)</h3>
+<h4>Algemeen doel</h4><p>Real-time webviewer op <code>/logs</code> voor Docker containerlogs.</p>
+<h4>Motivatie</h4><p>Snelle troubleshooting in de browser zonder SSH.</p>
+<h4>Technische opmerkingen</h4><p>Draait met <code>DOZZLE_BASE=/logs</code>, read-only Docker-socket en Basic Auth.</p></div>
+<div class="b"><h3>7. Portainer CE (<code>portainer</code>)</h3>
+<h4>Algemeen doel</h4><p>Webbeheerpaneel op <code>/admin</code> voor containers, volumes en netwerken.</p>
+<h4>Motivatie</h4><p>Visueel overzicht van resourceverbruik en containerstatussen.</p>
+<h4>Technische opmerkingen</h4><p>Traefik stript <code>/admin</code> naar poort <code>9000</code> achter <code>admin-auth</code>.</p></div>
+<div class="b"><h3>8. Database Backup (<code>db-backup</code>)</h3>
+<h4>Algemeen doel</h4><p>Geautomatiseerde SQL-dumps van <code>app-db</code> naar <code>./backups/daily</code>, <code>weekly</code> en <code>monthly</code>.</p>
+<h4>Motivatie</h4><p>Gescheiden backup-container met automatische rotatie zonder manueel werk.</p>
+<h4>Technische opmerkingen</h4><p>Atomaire <code>pg_dump --clean --if-exists</code> op <code>backend</code>-netwerk; restore via <code>psql</code> getest.</p></div>
+<h2>Deployment</h2>
+<p><strong>Architectuur:</strong> Publiek Internet &rarr; Tailscale Funnel (HTTPS :443 &rarr; :8080) &rarr; Traefik + Basic Auth &rarr; <code>proxy</code>-netwerk (<code>landing-page</code>, <code>uptime-kuma</code>, <code>dozzle</code>, <code>portainer</code>, <code>custom-api</code>) &rarr; intern <code>backend</code>-netwerk (<code>app-db</code>, <code>db-backup</code>).</p>
+<p><strong>Reproduceerbare opstart:</strong> Secrets staan in <code>.gitignore</code> (<code>.env</code> en <code>htpasswd</code>). GitHub Actions (<code>.github/workflows/ci-cd.yml</code>) valideert bij elke push naar <code>main</code> de Compose-configuratie, bouwt <code>custom-api</code> en voert een <code>/api</code> smoke test uit.</p>
+<pre>git clone https://github.com/KobLen/devops-opdracht.git &amp;&amp; cd devops-opdracht
+cp .env.example .env &amp;&amp; htpasswd -bcB htpasswd kobe &lt;wachtwoord&gt; &amp;&amp; docker compose up -d --build</pre>
+</main></body></html>

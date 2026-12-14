@@ -1,6 +1,9 @@
 # DevOps Self-Hosted Setup
 
-Publieke URL: https://devops-server.tail2879a7.ts.net/
+- **Publieke URL:** https://devops-server.tail2879a7.ts.net/
+- **Gebruikersnaam (Basic Auth, Portainer & Uptime Kuma):** `kobe`
+- **Wachtwoord (Basic Auth, Portainer & Uptime Kuma):** `Wachtwoord123`
+- **GitHub repository:** https://github.com/KobLen/devops-opdracht
 
 ## Services (8 containers)
 1. **traefik** (:8080) - Reverse proxy + Basic Auth (htpasswd)
